@@ -1,13 +1,12 @@
 name: CI/CD Pipeline
 
 on:
-  push:
-    branches:
-      - main
-      - develop
   pull_request:
     branches:
       - develop
+
+permissions:
+  contents: write
 
 jobs:
   test-and-coverage:
@@ -36,3 +35,47 @@ jobs:
         with:
           name: coverage-report
           path: coverage.xml
+
+  build:
+    needs: test-and-coverage 
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }} 
+
+      - name: Add Badge to README
+        run: |
+          # Generate dynamic status badge
+          BADGE="[![CI/CD Pipeline](https://github.com/${{ github.repository }}/actions/workflows/main.yml/badge.svg)](https://github.com/${{ github.repository }}/actions/workflows/main.yml)"
+          
+          # Create README with badge if it doesn't exist
+          if [ ! -f README.md ]; then
+            echo "$BADGE" > README.md
+            echo -e "\n# My Application" >> README.md
+          
+          # Prepend badge if missing
+          elif ! grep -q "badge.svg" README.md; then
+            echo -e "$BADGE\n$(cat README.md)" > README.md
+          
+          # Skip if badge already exists
+          else
+            echo "Badge already exists. Skipping."
+          fi
+
+      - name: Commit and Push changes
+        run: |
+          # Configure Git user as GitHub Actions bot
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          
+          git add README.md
+          
+          # Commit and push only if README was changed
+          if git diff --staged --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "docs: auto-add build badge to README"
+            git push
+          fi
